@@ -22,37 +22,37 @@ jobs:
 
       - name: 3. Create Tunnel via Pinggy
         run: |
-          # اجرای SSH در پس‌زمینه و ذخیره خروجی در فایل
-          Start-Process -FilePath "ssh" -ArgumentList "-p 443 -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -R0:127.0.0.1:3389 tcp@free.pinggy.io" -RedirectStandardOutput "C:\pinggy.log" -RedirectStandardError "C:\pinggy_err.log" -NoNewWindow
+          $sshArgs = "-t -p 443 -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -R0:127.0.0.1:3389 tcp@free.pinggy.io"
+          $proc = Start-Process -FilePath "ssh" -ArgumentList $sshArgs -RedirectStandardOutput "C:\pinggy.log" -RedirectStandardError "C:\pinggy_err.log" -PassThru -NoNewWindow
           
-          # انتظار برای ایجاد تونل و دریافت آدرس
-          Start-Sleep -Seconds 20
+          Start-Sleep -Seconds 25
           
-          # استخراج آدرس از فایل لاگ
           $logContent = Get-Content "C:\pinggy.log" -Raw -ErrorAction SilentlyContinue
           $errContent = Get-Content "C:\pinggy_err.log" -Raw -ErrorAction SilentlyContinue
-          
-          # جستجوی آدرس tcp://
-          $address = ($logContent + "`n" + $errContent) | Select-String -Pattern "tcp://[^\s]+" | ForEach-Object { $_.Matches.Value } | Select-Object -First 1
+          $allOutput = $logContent + "`n" + $errContent
           
           Write-Host ""
           Write-Host "============================================================" -ForegroundColor Green
           Write-Host "  >>> RDP SERVER IS READY! <<<" -ForegroundColor Cyan
           Write-Host "============================================================" -ForegroundColor Green
+          
+          $address = $allOutput | Select-String -Pattern "tcp://[^\s]+" | ForEach-Object { $_.Matches.Value } | Select-Object -First 1
           if ($address) {
             $cleanAddress = $address -replace "tcp://", ""
             Write-Host "  Address  : $cleanAddress" -ForegroundColor Yellow
           } else {
-            Write-Host "  Address  : NOT FOUND - check logs below" -ForegroundColor Red
+            Write-Host "  Address  : NOT FOUND" -ForegroundColor Red
           }
           Write-Host "  Username : runneradmin" -ForegroundColor Yellow
           Write-Host "  Password : P@ssw0rd!2026" -ForegroundColor Yellow
           Write-Host "============================================================" -ForegroundColor Green
           Write-Host ""
           Write-Host "--- Raw Pinggy Output ---" -ForegroundColor Gray
-          Write-Host $logContent
-          Write-Host $errContent
+          Write-Host $allOutput
           Write-Host "-------------------------" -ForegroundColor Gray
+          
+          # نگه داشتن پروسه تا پایان
+          $proc.WaitForExit()
 
       - name: 4. Keep Server Alive (Max 6 Hours)
         run: |
