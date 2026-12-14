@@ -16,8 +16,47 @@ jobs:
           Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name "UserAuthentication" -Value 1
 
       - name: 2. Set Password
-        run: Set-LocalUser -Name "runneradmin" -Password (ConvertTo-SecureString -AsPlainText "P@ssw0rd!2026" -Force)
+        run: |
+          $Password = ConvertTo-SecureString "P@ssw0rd!2026" -AsPlainText -Force
+          Set-LocalUser -Name "runneradmin" -Password $Password
 
       - name: 3. Create Tunnel via Pinggy
         run: |
-          ssh -p 443 -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -R0:127.0.0.1:3389 tcp@free.pinggy.io
+          # اجرای SSH در پس‌زمینه و ذخیره خروجی در فایل
+          Start-Process -FilePath "ssh" -ArgumentList "-p 443 -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -R0:127.0.0.1:3389 tcp@free.pinggy.io" -RedirectStandardOutput "C:\pinggy.log" -RedirectStandardError "C:\pinggy_err.log" -NoNewWindow
+          
+          # انتظار برای ایجاد تونل و دریافت آدرس
+          Start-Sleep -Seconds 20
+          
+          # استخراج آدرس از فایل لاگ
+          $logContent = Get-Content "C:\pinggy.log" -Raw -ErrorAction SilentlyContinue
+          $errContent = Get-Content "C:\pinggy_err.log" -Raw -ErrorAction SilentlyContinue
+          
+          # جستجوی آدرس tcp://
+          $address = ($logContent + "`n" + $errContent) | Select-String -Pattern "tcp://[^\s]+" | ForEach-Object { $_.Matches.Value } | Select-Object -First 1
+          
+          Write-Host ""
+          Write-Host "============================================================" -ForegroundColor Green
+          Write-Host "  >>> RDP SERVER IS READY! <<<" -ForegroundColor Cyan
+          Write-Host "============================================================" -ForegroundColor Green
+          if ($address) {
+            $cleanAddress = $address -replace "tcp://", ""
+            Write-Host "  Address  : $cleanAddress" -ForegroundColor Yellow
+          } else {
+            Write-Host "  Address  : NOT FOUND - check logs below" -ForegroundColor Red
+          }
+          Write-Host "  Username : runneradmin" -ForegroundColor Yellow
+          Write-Host "  Password : P@ssw0rd!2026" -ForegroundColor Yellow
+          Write-Host "============================================================" -ForegroundColor Green
+          Write-Host ""
+          Write-Host "--- Raw Pinggy Output ---" -ForegroundColor Gray
+          Write-Host $logContent
+          Write-Host $errContent
+          Write-Host "-------------------------" -ForegroundColor Gray
+
+      - name: 4. Keep Server Alive (Max 6 Hours)
+        run: |
+          for ($i = 1; $i -le 360; $i++) {
+            Start-Sleep -Seconds 60
+            Write-Host "[$i/360] Server running..."
+          }
