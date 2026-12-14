@@ -1,4 +1,4 @@
-name: Windows RDP via Pinggy
+name: Windows RDP via ProxVN
 
 on:
   workflow_dispatch:
@@ -20,15 +20,20 @@ jobs:
           $Password = ConvertTo-SecureString "P@ssw0rd!2026" -AsPlainText -Force
           Set-LocalUser -Name "runneradmin" -Password $Password
 
-      - name: 3. Create Tunnel via Pinggy
+      - name: 3. Download ProxVN Client
         run: |
-          $sshArgs = "-t -p 443 -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -R0:127.0.0.1:3389 tcp@free.pinggy.io"
-          $proc = Start-Process -FilePath "ssh" -ArgumentList $sshArgs -RedirectStandardOutput "C:\pinggy.log" -RedirectStandardError "C:\pinggy_err.log" -PassThru -NoNewWindow
+          Invoke-WebRequest -Uri "https://proxvn.io.vn/bin/client/proxvn-windows-amd64.exe" -OutFile "C:\proxvn.exe"
+
+      - name: 4. Create TCP Tunnel for RDP
+        run: |
+          # اجرای ProxVN در پس‌زمینه و ذخیره خروجی
+          $proc = Start-Process -FilePath "C:\proxvn.exe" -ArgumentList "tcp 3389" -RedirectStandardOutput "C:\proxvn.log" -RedirectStandardError "C:\proxvn_err.log" -PassThru -NoNewWindow
           
+          # انتظار برای ایجاد تونل و دریافت آدرس
           Start-Sleep -Seconds 25
           
-          $logContent = Get-Content "C:\pinggy.log" -Raw -ErrorAction SilentlyContinue
-          $errContent = Get-Content "C:\pinggy_err.log" -Raw -ErrorAction SilentlyContinue
+          $logContent = Get-Content "C:\proxvn.log" -Raw -ErrorAction SilentlyContinue
+          $errContent = Get-Content "C:\proxvn_err.log" -Raw -ErrorAction SilentlyContinue
           $allOutput = $logContent + "`n" + $errContent
           
           Write-Host ""
@@ -36,25 +41,25 @@ jobs:
           Write-Host "  >>> RDP SERVER IS READY! <<<" -ForegroundColor Cyan
           Write-Host "============================================================" -ForegroundColor Green
           
-          $address = $allOutput | Select-String -Pattern "tcp://[^\s]+" | ForEach-Object { $_.Matches.Value } | Select-Object -First 1
+          # استخراج آدرس عمومی از خروجی ProxVN
+          $address = $allOutput | Select-String -Pattern "tunnel\.proxvn\.io\.vn:\d+" | ForEach-Object { $_.Matches.Value } | Select-Object -First 1
           if ($address) {
-            $cleanAddress = $address -replace "tcp://", ""
-            Write-Host "  Address  : $cleanAddress" -ForegroundColor Yellow
+            Write-Host "  Address  : $address" -ForegroundColor Yellow
           } else {
-            Write-Host "  Address  : NOT FOUND" -ForegroundColor Red
+            Write-Host "  Address  : NOT FOUND - check raw output below" -ForegroundColor Red
           }
           Write-Host "  Username : runneradmin" -ForegroundColor Yellow
           Write-Host "  Password : P@ssw0rd!2026" -ForegroundColor Yellow
           Write-Host "============================================================" -ForegroundColor Green
           Write-Host ""
-          Write-Host "--- Raw Pinggy Output ---" -ForegroundColor Gray
+          Write-Host "--- Raw ProxVN Output ---" -ForegroundColor Gray
           Write-Host $allOutput
           Write-Host "-------------------------" -ForegroundColor Gray
           
-          # نگه داشتن پروسه تا پایان
+          # منتظر ماندن تا پایان پروسه
           $proc.WaitForExit()
 
-      - name: 4. Keep Server Alive (Max 6 Hours)
+      - name: 5. Keep Server Alive (Max 6 Hours)
         run: |
           for ($i = 1; $i -le 360; $i++) {
             Start-Sleep -Seconds 60
